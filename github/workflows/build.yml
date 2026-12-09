@@ -1,0 +1,53 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Mobile-friendly: upload ONE file called project.zip to the repo root and it is unpacked here.
+      - name: Locate project
+        run: |
+          if [ -f project.zip ]; then
+            mkdir -p proj
+            unzip -oq project.zip -d proj
+            echo "PROJ=proj" >> "$GITHUB_ENV"
+          else
+            echo "PROJ=." >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Unit tests (do not block the APK)
+        continue-on-error: true
+        working-directory: ${{ env.PROJ }}
+        run: gradle :app:testDebugUnitTest --no-daemon --console=plain
+
+      - name: Build debug APK
+        working-directory: ${{ env.PROJ }}
+        run: gradle :app:assembleDebug --no-daemon --console=plain
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xau-alerts-debug-apk
+          path: ${{ env.PROJ }}/app/build/outputs/apk/debug/app-debug.apk
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: unit-test-report
+          path: ${{ env.PROJ }}/app/build/reports/tests/testDebugUnitTest
+          if-no-files-found: ignore
